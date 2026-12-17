@@ -8,8 +8,38 @@ const load = Module._load;
 Module._load = function (name, ...rest) {
   return name === "electron" ? {} : load.call(this, name, ...rest);
 };
-const { whenDrawn } = require("../app/setup-window");
+const { Setup, steps, whenDrawn } = require("../app/setup-window");
 Module._load = load;
+
+test("Copilot is an accepted setup step", () => {
+  assert(steps.includes("copilot"));
+});
+
+test("leaving Copilot setup cancels sign-in once", () => {
+  let cancelled = 0;
+  const setup = Object.assign(Object.create(Setup.prototype), {
+    step: "copilot",
+    cancelCopilot: () => cancelled++,
+    remember() {},
+  });
+  setup.moved("ai");
+  setup.moved("chatgpt");
+  assert.equal(cancelled, 1);
+});
+
+test("closing Copilot setup cancels sign-in once", () => {
+  let cancelled = 0;
+  const setup = Object.assign(Object.create(Setup.prototype), {
+    step: "copilot",
+    cancelCopilot: () => cancelled++,
+    endCoach() {},
+    endHelper() {},
+    window: { isDestroyed: () => false, destroy() {} },
+  });
+  setup.close();
+  setup.close();
+  assert.equal(cancelled, 1);
+});
 
 function fixture(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });

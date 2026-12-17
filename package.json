@@ -37,6 +37,9 @@
   },
   "build": {
     "appId": "app.opensky.desktop",
+    "asarUnpack": [
+      "node_modules/@microsoft/copilot-sdk-*/**/*"
+    ],
     "files": [
       "app/**",
       "assets/**",
@@ -136,7 +139,8 @@
     "afterPack": "./scripts/verify-package.js",
     "linux": {
       "asarUnpack": [
-        "app/gnome-portal.py"
+        "app/gnome-portal.py",
+        "node_modules/@microsoft/copilot-sdk-*/**/*"
       ],
       "target": [
         "AppImage",
@@ -180,6 +184,7 @@
     "prettier": "^3.10.3"
   },
   "dependencies": {
+    "@microsoft/copilot-sdk": "2.0.11",
     "@tesseract.js-data/eng": "1.0.0",
     "electron-updater": "6.8.11",
     "koffi": "^3.5.0",
@@ -200,6 +205,7 @@
   },
   "overrides": {
     "@electron/asar": "$@electron/asar",
+    "koffi": "$koffi",
     "tar": "8.1.8",
     "minimatch@>=7": "11.0.13",
     "semver@7": "7.8.6"

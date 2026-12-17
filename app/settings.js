@@ -100,7 +100,7 @@ function aiLine() {
 }
 function aiStatus() {
   const id = prefs.provider;
-  if (id === "chatgpt") return tr("Signed in");
+  if (["chatgpt", "copilot"].includes(id)) return tr("Signed in");
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
@@ -177,6 +177,7 @@ const pages = {
   ai() {
     const service = serviceFor(prefs.provider);
     const chat = prefs.provider === "chatgpt";
+    const subscription = chat || prefs.provider === "copilot";
     const list = chat
       ? chatModels.map((m) => ({ ...m, connection: "chatgpt" }))
       : (service?.models || []).filter((m) => !m.live || m.id === prefs.model);
@@ -215,7 +216,7 @@ const pages = {
             return connect(value.slice(0, at), value.slice(at + 1));
           }),
         ),
-      (chat ||
+      (subscription ||
         browsable.includes(prefs.provider) ||
         ["custom", "ollama"].includes(prefs.provider)) &&
         section("models", tr("More models"), ""),
@@ -290,6 +291,11 @@ const pages = {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
     return [
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
+      opens(
+        "GitHub Copilot",
+        tr("Uses the plan you already have"),
+        setup("copilot"),
+      ),
       opens(
         tr("On {computer}", { computer: here() }),
         tr("Private and free. One 1.9 GB download."),

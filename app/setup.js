@@ -32,6 +32,7 @@ const heights = {
   voice: 0.12,
   ai: 0.24,
   chatgpt: 0.24,
+  copilot: 0.24,
   local: 0.24,
   key: 0.24,
   server: 0.24,
@@ -52,6 +53,7 @@ const path = () => [
 const place = {
   voice: "mic",
   chatgpt: "ai",
+  copilot: "ai",
   local: "ai",
   key: "ai",
   server: "ai",
@@ -327,6 +329,15 @@ const screens = {
         ),
         way(
           "",
+          "chat",
+          "GitHub Copilot",
+          tr(
+            "Sign in with the account you have. Requests count toward your plan.",
+          ),
+          "copilot",
+        ),
+        way(
+          "",
           "here",
           tr("Keep it on {computer}", { computer: here() }),
           tr("Private and free. One 1.9 GB download."),
@@ -440,6 +451,64 @@ const screens = {
       next.focus();
     } catch (error) {
       if (current()) go("chatgpt", reason(error));
+    }
+  },
+  async copilot() {
+    if (trouble) {
+      show(
+        copy(
+          tr("Choose your AI"),
+          tr("Nothing has changed. You can try again or choose another way."),
+          true,
+        ),
+        h(".card.in.d2", null, line("no", tr("Sign in"), tr(trouble))),
+        foot(
+          link(tr("Choose another way"), () => go("ai")),
+          primary(tr("Try again"), () => go("copilot")),
+        ),
+      );
+      return;
+    }
+    const sign = line("go", tr("Sign in"), tr("Opens in your browser"));
+    const pick = line(
+      "",
+      tr("Pick the best model on your plan"),
+      tr("Needs to see the screen and answer quickly"),
+    );
+    const next = primary(tr("Continue"), after, { disabled: true });
+    show(
+      copy(
+        tr("Connecting to {service}", { service: "GitHub Copilot" }),
+        tr("Opensky handles each of these for you."),
+        true,
+      ),
+      h(".card.in.d2", null, sign, pick),
+      foot(next),
+    );
+    const mine = token;
+    try {
+      const models = await sky.invoke("copilotAccount", true);
+      if (mine !== token) return;
+      sign.state("ok", tr("Signed in"));
+      pick.state("go");
+      const best = models[0];
+      if (!best)
+        throw Error("Your plan has no model that can see the screen yet.");
+      prefs = await sky.invoke("connect", {
+        connection: "copilot",
+        model: best.id,
+      });
+      if (mine !== token) return;
+      pick.state("ok", modelName(best.id));
+      view.querySelector("h1").textContent = tr("GitHub Copilot is connected");
+      $("sub").textContent = tr(
+        "Opensky picked {model}. You can change it in Settings.",
+        { model: modelName(best.id) },
+      );
+      next.disabled = false;
+      next.focus();
+    } catch (error) {
+      if (mine === token) go("copilot", reason(error));
     }
   },
   async local() {

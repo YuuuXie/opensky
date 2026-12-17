@@ -56,6 +56,7 @@ const {
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
 const { Subscription, Server } = require("./codex");
+const { Copilot, copilotModels } = require("./copilot");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
@@ -155,6 +156,44 @@ async function account(login) {
   } finally {
     client.close();
     if (auth === client) auth = null;
+  }
+}
+let copilotAuthController;
+let copilotAuthTask;
+let copilotAuthGeneration = 0;
+async function cancelCopilotAuth() {
+  copilotAuthGeneration++;
+  copilotAuthController?.abort();
+  await copilotAuthTask?.catch(() => {});
+}
+async function copilotAccount(login) {
+  if (!login)
+    return copilotModels(
+      path.join(app.getPath("userData"), "copilot"),
+      false,
+      () => {},
+    );
+  const generation = ++copilotAuthGeneration;
+  copilotAuthController?.abort();
+  await copilotAuthTask?.catch(() => {});
+  if (generation !== copilotAuthGeneration)
+    throw Object.assign(Error("Cancelled"), { name: "AbortError" });
+  const controller = (copilotAuthController = new AbortController());
+  const task = copilotModels(
+    path.join(app.getPath("userData"), "copilot"),
+    true,
+    (url) => shell.openExternal(url),
+    undefined,
+    controller.signal,
+  );
+  copilotAuthTask = task;
+  try {
+    return await task;
+  } finally {
+    if (copilotAuthController === controller) {
+      copilotAuthController = null;
+      copilotAuthTask = null;
+    }
   }
 }
 const localOnlyMessage = "Try scroll, screenshot, open or label.";
@@ -577,6 +616,7 @@ function handle(name, fn) {
 }
 handle("set", change);
 handle("account", (login) => account(login === true));
+handle("copilotAccount", (login) => copilotAccount(login === true));
 handle("checkUpdates", checkForUpdates);
 handle("startAtLogin", (enabled) => {
   if (typeof enabled !== "boolean") throw Error("Choose on or off.");
@@ -756,6 +796,7 @@ handle("models", async () => {
     deepseek: async () =>
       deepseekModels(readKey("deepseek", config, safeStorage, providerEnv)),
     chatgpt: () => account(false),
+    copilot: () => copilotAccount(false),
     ollama: async () =>
       (await discover("ollama", fetch, false)).models.map((id) => ({ id })),
     custom: async () =>
@@ -985,14 +1026,24 @@ function cancel() {
   ui("cancel");
   if (!numbers.active) clearOverlay();
 }
+let closingLive = Promise.resolve();
+function closeLive() {
+  const client = live;
+  live = null;
+  if (!client) return closingLive;
+  const closing = Promise.resolve(client.close()).catch(() => {
+    console.warn("Could not close the AI session cleanly.");
+  });
+  closingLive = Promise.all([closingLive, closing]).then(() => {});
+  return closingLive;
+}
 function stop(message = "") {
   numbers.clear();
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
   cancel();
-  live?.close();
-  live = null;
+  closeLive();
   // Ends GNOME's screen sharing. Only a new command or voice session opens it.
   driver.close?.();
   // Release the OCR pool with the session; a new one is built on demand.
@@ -1026,8 +1077,7 @@ function finish(message, kind = "done") {
     ui("release");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      live?.close();
-      live = null;
+      closeLive();
     }, 90000);
   }
 }
@@ -1471,6 +1521,7 @@ function connect() {
     throw Error("Check your " + serviceName(mode) + " API key.");
   const Client = {
     chatgpt: Subscription,
+    copilot: Copilot,
     openai: OpenAI,
     google: Google,
     api: Live,
@@ -1507,6 +1558,9 @@ function connect() {
     },
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
+    ...(mode === "copilot"
+      ? { copilotHome: path.join(app.getPath("userData"), "copilot") }
+      : {}),
     language: languageCode(config.language),
     preferences: [languageInstructions(config.language), config.preferences]
       .filter(Boolean)
@@ -1957,7 +2011,9 @@ function windowFor(file, options) {
   win.loadFile(path.join(__dirname, file + ".html"));
   return win;
 }
+let cleanupPromise;
 function cleanup() {
+  if (cleanupPromise) return cleanupPromise;
   numbers.clear();
   guard.reset();
   epoch++;
@@ -1970,14 +2026,18 @@ function cleanup() {
   updates.schedule(false);
   driver.close?.();
   closeLabelWorker();
-  live?.close();
-  live = null;
+  const closed = closeLive();
+  const authTask = cancelCopilotAuth();
   auth?.close();
   auth = null;
   whisper?.close();
   onDevice?.close();
   setup?.close();
+  return (cleanupPromise = Promise.allSettled([closed, authTask]).then(
+    () => {},
+  ));
 }
+let quitting = false;
 if (relaunch) {
   app.relaunch({
     // An AppImage unmounts its own executable when it exits.
@@ -2093,6 +2153,7 @@ else
           bar.hide();
         },
         showBar: show,
+        cancelCopilot: () => void cancelCopilotAuth(),
         remember,
       });
     }
@@ -2154,11 +2215,15 @@ else
       visibility.showOnReady(show, voice);
     });
     bar.on("closed", () => {
-      cleanup();
-      app.quit();
+      cleanup().finally(() => app.quit());
     });
   });
+app.on("before-quit", (event) => {
+  if (quitting) return;
+  event.preventDefault();
+  quitting = true;
+  cleanup().finally(() => app.quit());
+});
 app.on("will-quit", () => {
-  cleanup();
   globalShortcut.unregisterAll();
 });

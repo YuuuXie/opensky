@@ -17,6 +17,7 @@ const steps = [
   "voice",
   "ai",
   "chatgpt",
+  "copilot",
   "local",
   "key",
   "server",
@@ -147,6 +148,10 @@ class Setup {
       this.opened?.();
     });
     win.on("closed", () => {
+      if (this.step === "copilot") {
+        this.step = "";
+        this.cancelCopilot?.();
+      }
       this.window = null;
       this.stopTrial();
       this.endHelper();
@@ -168,6 +173,7 @@ class Setup {
     if (!steps.includes(step)) return;
     const before = this.step;
     this.step = step;
+    if (before === "copilot" && step !== "copilot") this.cancelCopilot?.();
     if (before === "voice" && step !== "voice") this.stopTrial();
     if (before === "practice" && step !== "practice") this.endCoach();
     if (step === "practice") this.startCoach();
@@ -340,6 +346,10 @@ class Setup {
     if (this.step === "practice" && this.active) this.send("ended", kind);
   }
   close() {
+    if (this.step === "copilot") {
+      this.step = "";
+      this.cancelCopilot?.();
+    }
     this.endCoach();
     this.endHelper(false);
     if (this.active) this.window.destroy();

@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("sky", {
         "set",
         "connect",
         "models",
+        "copilotAccount",
         "permissions",
         "testAccess",
         "shortcut",

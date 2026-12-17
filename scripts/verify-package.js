@@ -66,6 +66,19 @@ module.exports = async ({
     if (!entries.includes(file))
       throw Error("Missing application file: " + file);
   }
+  const sdk = "copilot-sdk-" + electronPlatformName + "-" + cpu;
+  const runtime = join(
+    root,
+    "app.asar.unpacked",
+    "node_modules",
+    "@microsoft",
+    sdk,
+    "prebuilds",
+    electronPlatformName + "-" + cpu,
+    "copilot-runtime" + (electronPlatformName === "win32" ? ".exe" : ""),
+  );
+  if (!existsSync(runtime))
+    throw Error("Missing unpacked Copilot runtime: " + sdk);
   if (electronPlatformName === "linux") {
     if (!existsSync(join(root, "app.asar.unpacked", "app", "gnome-portal.py")))
       throw Error(

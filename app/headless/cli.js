@@ -307,7 +307,7 @@ function createSession({
     }
     // A click or open can change where later steps land. Then the rest of
     // the batch is bound to the new screen and asked about again.
-    for (let rest = steps; ;) {
+    for (let rest = steps; ; ) {
       const target = await bindTarget(rest, screen, { signal });
       await approve(target.steps, signal);
       await target.ready({
